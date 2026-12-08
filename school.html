@@ -29,6 +29,14 @@
     display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px; }
   #pick button { background: rgba(11, 23, 48, .85); font-size: .95rem; padding: 10px 8px; }
   #pick button.on { background: #e0b33a; color: #0b1730; font-weight: 700; }
+  #shot { position: fixed; right: 16px; top: max(16px, env(safe-area-inset-top)); z-index: 6; width: 64px; height: 64px;
+    border-radius: 50%; padding: 0; font-size: 1.8rem; background: rgba(11, 23, 48, .75); }
+  #photo { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; padding: 16px; background: rgba(0, 0, 0, .88); }
+  #photo img { max-width: 100%; max-height: 72vh; border-radius: 10px; }
+  #photo p { margin: 0; color: #f3f1ea; }
+  #photo div { display: flex; gap: 10px; }
+  #flash { position: fixed; inset: 0; z-index: 15; background: #fff; opacity: 0; pointer-events: none; transition: opacity .25s; }
 </style>
 <script src="vendor/aframe.min.js"></script>
 <script src="vendor/mindar-image-aframe.prod.js"></script>
@@ -70,8 +78,15 @@ AFRAME.registerComponent('stacked-video', {
 
 <div id="hint" hidden>對準樓層總表、匾額或石碑</div>
 <button id="sound" type="button" hidden>🔊 點我開聲音</button>
+<button id="shot" type="button" hidden aria-label="拍照">📷</button>
+<div id="flash"></div>
+<div id="photo" hidden>
+  <img id="photoImg" alt="AR 合照">
+  <p>iPhone：長按照片 →「儲存到照片」</p>
+  <div><button id="photoShare" class="primary" type="button">分享／儲存</button><button id="photoClose" type="button">關閉</button></div>
+</div>
 
-<a-scene id="scene" mindar-image="imageTargetSrc: school.mind; maxTrack: 1; autoStart: false; uiLoading: no; uiScanning: no; uiError: no; filterMinCF: 0.0001; filterBeta: 0.001"
+<a-scene id="scene" mindar-image="imageTargetSrc: school.mind; maxTrack: 1; autoStart: false; uiLoading: no; uiScanning: no; uiError: no; filterMinCF: 0.0001; filterBeta: 0.001; missTolerance: 15"
   color-space="sRGB" renderer="colorManagement: true" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
   <a-assets timeout="1">
     <!-- 每支角色影片一個播放器：iPhone 換影片來源後自動播放會被禁聲，所以不換來源，改切換播放器 -->
@@ -99,6 +114,7 @@ const $ = id => document.getElementById(id);
 const scene = $('scene');
 const vids = [...document.querySelectorAll('a-assets video')];
 let current = null;  // 目前在播的影片
+let lostTimer = null;  // 認丟後延遲暫停的計時器（避免一閃一閃時影片一頓一頓）
 function playCurrent() {
   if (!current) return;
   current.play().then(() => { $('sound').hidden = !current.muted; })
@@ -118,6 +134,7 @@ TARGETS.forEach((t, i) => {
   scene.appendChild(e);
   e.addEventListener('targetFound', () => {
     window.curTarget = i;
+    clearTimeout(lostTimer); lostTimer = null;
     $('hint').hidden = true;
     const v = $(`v_${t.clip}`);
     vids.forEach(x => { if (x !== v) x.pause(); });
@@ -126,8 +143,11 @@ TARGETS.forEach((t, i) => {
   });
   e.addEventListener('targetLost', () => {
     if (window.curTarget === i) window.curTarget = -1;
-    if (current) current.pause();
-    $('hint').hidden = false;
+    clearTimeout(lostTimer);
+    lostTimer = setTimeout(() => {  // 1.5 秒內又認到就繼續播
+      if (window.curTarget === -1 && current) current.pause();
+      if (window.curTarget === -1) $('hint').hidden = false;
+    }, 1500);
   });
 });
 
@@ -151,7 +171,35 @@ $('go').onclick = async () => {
   }
   $('start').hidden = true;
   $('hint').hidden = false;
+  $('shot').hidden = false;
 };
+
+// 拍照：把相機畫面和 AR 角色依照螢幕上的位置合成成一張圖
+let photoBlob = null;
+$('shot').onclick = async () => {
+  try {
+    const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+    const out = document.createElement('canvas'); out.width = W * dpr; out.height = H * dpr;
+    const g = out.getContext('2d'); g.scale(dpr, dpr);
+    const cam = scene.systems['mindar-image-system'].video || document.querySelector('video:not(a-assets video)');
+    if (cam) { const r = cam.getBoundingClientRect(); g.drawImage(cam, r.left, r.top, r.width, r.height); }
+    scene.renderer.render(scene.object3D, scene.camera);  // 同一瞬間重畫一次，才讀得到 3D 畫面
+    const c = scene.canvas, rc = c.getBoundingClientRect(); g.drawImage(c, rc.left, rc.top, rc.width, rc.height);
+    $('flash').style.opacity = 1; setTimeout(() => { $('flash').style.opacity = 0; }, 150);
+    photoBlob = await new Promise(ok => out.toBlob(ok, 'image/jpeg', 0.92));
+    $('photoImg').src = URL.createObjectURL(photoBlob);
+    $('photo').hidden = false;
+  } catch (e) { alert('拍照失敗：' + e.message); }
+};
+$('photoShare').onclick = async () => {
+  const f = new File([photoBlob], `ksu-ar-${Date.now()}.jpg`, { type: 'image/jpeg' });
+  if (navigator.canShare && navigator.canShare({ files: [f] })) {
+    try { await navigator.share({ files: [f] }); } catch (e) {}
+  } else {
+    const a = document.createElement('a'); a.href = $('photoImg').src; a.download = f.name; a.click();
+  }
+};
+$('photoClose').onclick = () => { $('photo').hidden = true; };
 $('sound').onclick = () => {
   vids.forEach(v => { v.muted = false; });
   playCurrent();

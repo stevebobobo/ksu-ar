@@ -94,6 +94,7 @@ AFRAME.registerComponent('stacked-video', {
     <video id="v_cake" src="clips_matte/cake_alpha.mp4" preload="auto" playsinline webkit-playsinline loop crossorigin="anonymous"></video>
     <video id="v_mouse_wave" src="clips_matte/mouse_wave_alpha.mp4" preload="auto" playsinline webkit-playsinline loop crossorigin="anonymous"></video>
     <video id="v_mouse_talk" src="clips_matte/mouse_talk_alpha.mp4" preload="auto" playsinline webkit-playsinline loop crossorigin="anonymous"></video>
+    <video id="v_grad" src="clips_matte/grad_alpha.mp4" preload="auto" playsinline webkit-playsinline loop crossorigin="anonymous"></video>
   </a-assets>
   <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 </a-scene>
@@ -106,7 +107,7 @@ const TARGETS = [
   { name: '資訊三四館樓層總表', h: 2.045, clip: 'lion_wave',  ch: 1.25 },
   { name: '教學研究大樓匾額',   h: 0.214, clip: 'cake',       ch: 0.9, pos: '0 -0.58 0.02' },  // 站在匾額下方的門口
   { name: '崑山湖小誌',       h: 0.57,  clip: 'mouse_wave', ch: 1.0 },
-  { name: '至聖先師',         h: 0.724, clip: 'lion_wave',  ch: 1.0, stand: true },
+  { name: '至聖先師',         h: 0.724, clip: 'grad',       ch: 1.0, stand: true },  // 12/10 畢業照：戴學士帽說恭喜畢業
   { name: "O'La La 咖啡",     h: 0.343, clip: 'cake',       ch: 0.75, pos: '0 -0.1 0.02' },  // 招牌正中間下方（12/8 從右側移到中間）
   { name: '教學研究大樓（夜間）', h: 0.854, clip: 'cake', ch: 0.7, pos: '0 -0.1 0.05' },
 ];
